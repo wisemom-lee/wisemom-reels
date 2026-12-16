@@ -1,8 +1,10 @@
 """Turn a one-page summary (1080x1920 PNG from make_page.py) into a ~20s reel:
 title shows at once, then each card, memo and quote appear in turn.
-Usage: python3 make_reel.py page.png out.mp4 [bgm.wav]"""
+Usage: python3 make_reel.py page.png out.mp4 [bgm.wav] [card|sketch]
+(card = make_page.py layout, sketch = make_sketchnote.py layout)"""
 import sys, os, subprocess, numpy as np, cv2
-src = cv2.imread(sys.argv[1]); out = sys.argv[2]; bgm = sys.argv[3] if len(sys.argv) > 3 else None
+src = cv2.imread(sys.argv[1]); out = sys.argv[2]; bgm = sys.argv[3] if len(sys.argv) > 3 and sys.argv[3] not in ('', '-') else None
+layout = sys.argv[4] if len(sys.argv) > 4 else 'card'
 H, W = src.shape[:2]; FPS = 30
 base = np.empty_like(src); base[:] = (0xEC, 0xF6, 0xFB)
 base = np.clip(base.astype(np.int16) + np.random.default_rng(3).normal(0, 2.5, (H, W, 1)).astype(np.int16), 0, 255).astype(np.uint8)
@@ -15,6 +17,10 @@ regs.append((X0 + cw + 10, Y0 + ch + 2, X0 + cw + gx - 10, Y0 + 2*(ch+gy) + 28))
 memo_y = Y0 + 3*(ch+gy) + 6
 regs += [(50, memo_y-12, W-50, memo_y+182), (90, memo_y+188, W-90, memo_y+362), (0, H-100, W, H)]
 starts = [0.0, 1.0, 2.6, 4.2, 5.8, 7.4, 9.0, 9.6, 10.8, 12.6, 13.6]
+if layout == "sketch":
+    ROWS = [470, 662, 854, 1046, 1238, 1430]
+    regs = [(0, 0, W, 372)] + [(0, y - 98, W, y + 94) for y in ROWS] + [(0, 1524, 545, H - 60), (545, 1524, W, H - 60), (0, H - 60, W, H)]
+    starts = [0.0, 1.0, 2.7, 4.4, 6.1, 7.8, 9.5, 11.2, 12.6, 13.6]
 dur = 20.0; n = int(dur*FPS); vid = out + ".v.mp4"
 p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}",
      "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", vid], stdin=subprocess.PIPE)
