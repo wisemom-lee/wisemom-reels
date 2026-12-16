@@ -9,13 +9,13 @@ H, W = src.shape[:2]; FPS = 30
 base = np.empty_like(src); base[:] = (0xEC, 0xF6, 0xFB)
 base = np.clip(base.astype(np.int16) + np.random.default_rng(3).normal(0, 2.5, (H, W, 1)).astype(np.int16), 0, 255).astype(np.uint8)
 # regions (x0,y0,x1,y1) matching make_page.py layout
-cw, ch, gx, gy, X0, Y0 = 450, 300, 40, 30, 70, 460
-regs = [(0, 0, W, 440)]
+cw, ch, gx, gy, X0, Y0 = 475, 340, 40, 22, 45, 380
+regs = [(0, 0, W, 368)]
 for i in range(6):
-    r, c = divmod(i, 2); x, y = X0 + c*(cw+gx), Y0 + r*(ch+gy); regs.append((x-12, y-12, x+cw+12, y+ch+12))
+    r, c = divmod(i, 2); x, y = X0 + c*(cw+gx), Y0 + r*(ch+gy); regs.append((x-10, y-10, x+cw+10, y+ch+10))
 regs.append((X0 + cw + 10, Y0 + ch + 2, X0 + cw + gx - 10, Y0 + 2*(ch+gy) + 28))  # arrows column
-memo_y = Y0 + 3*(ch+gy) + 6
-regs += [(50, memo_y-12, W-50, memo_y+182), (90, memo_y+188, W-90, memo_y+362), (0, H-100, W, H)]
+memo_y = Y0 + 3*(ch+gy) + 4
+regs += [(35, memo_y-10, W-35, memo_y+200), (70, memo_y+200, W-70, memo_y+390), (0, H-60, W, H)]
 starts = [0.0, 1.0, 2.6, 4.2, 5.8, 7.4, 9.0, 9.6, 10.8, 12.6, 13.6]
 if layout == "sketch":
     ROWS = [440, 654, 868, 1082, 1296, 1510]
