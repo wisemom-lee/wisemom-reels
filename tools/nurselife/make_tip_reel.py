@@ -1,6 +1,6 @@
 """Health-tip reel for @26year_nurse_life ("26년차 간호사 언니의 건강 노트").
 Usage: python3 make_tip_reel.py tip.json out.mp4 [bgm.wav]
-tip.json: {"hook":["line","line"], "kind":"warning"|"compare"|"tips",
+tip.json: {"bg":"(선택) 배경 이미지 경로", "bg_soften":0.15, "hook":["line","line"], "kind":"warning"|"compare"|"tips",
            "items":[{"title":"...", "body":["line","line"]}, ...],   # 3~6 items
            "outro":["line","line"], "note":"작은 안내문(선택)"}
 """
@@ -34,9 +34,18 @@ def base():
     blobs = blobs / np.maximum(wgt, 1e-3)
     a = cv2.resize(a, (W, H))[..., None]; blobs = cv2.resize(blobs, (W, H))
     g = g * (1 - a) + blobs * a
-    im = Image.fromarray(np.clip(g, 0, 255).astype(np.uint8)); d = ImageDraw.Draw(im, "RGBA")
+    im = Image.fromarray(np.clip(g, 0, 255).astype(np.uint8))
+    custom = cfg.get("bg")
+    if custom:  # user's own background image: cover-fit to 1080x1920, slightly softened so text stays readable
+        src = Image.open(custom if os.path.isabs(custom) else os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), custom)).convert("RGB")
+        sc = max(W / src.width, H / src.height)
+        src = src.resize((int(src.width * sc + 1), int(src.height * sc + 1)), Image.LANCZOS)
+        l, t = (src.width - W) // 2, (src.height - H) // 2
+        im = src.crop((l, t, l + W, t + H))
+        im = Image.blend(im, Image.new("RGB", (W, H), (255, 255, 255)), cfg.get("bg_soften", 0.15))
+    d = ImageDraw.Draw(im, "RGBA")
     # scattered tiny crosses, hearts-ish dots and sparkles
-    for _ in range(34):
+    for _ in range(0 if custom else 34):
         x, y = rng.integers(30, W - 30), rng.integers(300, H - 200)
         if 90 < x < W - 90 and 520 < y < 1300: continue
         k = rng.integers(0, 3); c = [(0x2E, 0x9C, 0x8A, 70), (0xF2, 0x8C, 0x7A, 80), (0xB0, 0x9C, 0xE0, 80)][k]
@@ -48,10 +57,12 @@ def base():
         else:
             d.line((x - s, y, x + s, y), fill=c, width=3); d.line((x, y - s, x, y + s), fill=c, width=3)
     # wavy ribbon near the bottom
-    pts = [(x, 1700 + 18 * np.sin(x / 70)) for x in range(0, W + 10, 10)]
-    d.line(pts, fill=(0x2E, 0x9C, 0x8A, 90), width=6)
-    pts2 = [(x, 1730 + 14 * np.sin(x / 55 + 1)) for x in range(0, W + 10, 10)]
-    d.line(pts2, fill=(0xF2, 0x8C, 0x7A, 90), width=5)
+    if custom: pts = None
+    if not custom:
+      pts = [(x, 1700 + 18 * np.sin(x / 70)) for x in range(0, W + 10, 10)]
+      d.line(pts, fill=(0x2E, 0x9C, 0x8A, 90), width=6)
+      pts2 = [(x, 1730 + 14 * np.sin(x / 55 + 1)) for x in range(0, W + 10, 10)]
+      d.line(pts2, fill=(0xF2, 0x8C, 0x7A, 90), width=5)
     # top brand pill
     d.rounded_rectangle((60, 150, W - 60, 250), 50, fill=(255, 255, 255, 235), outline=(0xC9, 0xE4, 0xDC, 255), width=3)
     d.ellipse((90, 165, 160, 235), fill=MINT)
