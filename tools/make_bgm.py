@@ -1,5 +1,10 @@
 """Original soft piano background music for wisemom reels (royalty-free, generated).
-Usage: python3 make_bgm.py OUT.wav DURATION_SECONDS [SEED]
+Usage: python3 make_bgm.py OUT.wav DURATION_SECONDS [SEED] [MOOD]
+MOOD (match the mood of the text):
+  calm       - 잔잔한 위로 (default, 66bpm, major 7th)
+  hopeful    - 희망·다시 시작 (78bpm, bright major, higher melody)
+  reflective - 그리움·성찰·삶과 죽음 (58bpm, minor, sparse)
+  warm       - 따뜻한 사랑·가족·감사 (70bpm, warm major, music-box sparkle)
 """
 import sys, wave
 import numpy as np
@@ -8,6 +13,7 @@ SR = 44100
 out = sys.argv[1]
 dur = float(sys.argv[2])
 seed = int(sys.argv[3]) if len(sys.argv) > 3 else 0
+mood = sys.argv[4] if len(sys.argv) > 4 else "calm"
 rng = np.random.default_rng(seed)
 
 def midi(n): return 440.0 * 2 ** ((n - 69) / 12)
@@ -27,8 +33,25 @@ progs = [
     [(41, [57, 60, 65, 69]), (43, [55, 59, 62, 67]), (40, [55, 59, 64, 67]), (45, [57, 60, 64, 69])],  # F G Em Am
     [(48, [60, 64, 67, 72]), (43, [59, 62, 67, 71]), (45, [57, 60, 64, 69]), (41, [57, 60, 65, 72])],  # C G/B Am F
 ]
+MOODS = {
+    "calm": dict(bpm=66, progs=progs, lift=0, sparkle=False, pattern=[0, 1, 2, 3, 2, 1, 2, 3], vel=0.17),
+    "hopeful": dict(bpm=78, progs=[
+        [(48, [60, 64, 67, 72]), (43, [59, 62, 67, 71]), (45, [57, 60, 64, 69]), (41, [60, 65, 69, 72])],
+        [(41, [57, 60, 65, 69]), (43, [59, 62, 67, 71]), (48, [60, 64, 67, 72]), (48, [60, 64, 67, 72])]],
+        lift=12, sparkle=False, pattern=[0, 2, 1, 3, 2, 3, 1, 2], vel=0.18),
+    "reflective": dict(bpm=58, progs=[
+        [(45, [57, 60, 64, 69]), (41, [57, 60, 65, 69]), (48, [55, 60, 64, 67]), (43, [55, 59, 62, 67])],
+        [(45, [57, 60, 64, 67]), (38, [57, 62, 65, 69]), (40, [56, 59, 64, 68]), (45, [57, 60, 64, 69])]],
+        lift=0, sparkle=False, pattern=[0, 2, 3, 2], vel=0.16),
+    "warm": dict(bpm=70, progs=[
+        [(41, [57, 60, 64, 69]), (48, [55, 60, 64, 67]), (45, [57, 60, 64, 67]), (43, [55, 59, 62, 67])],
+        [(48, [60, 64, 67, 71]), (41, [57, 60, 65, 69]), (43, [55, 59, 62, 67]), (48, [60, 64, 67, 72])]],
+        lift=0, sparkle=True, pattern=[0, 1, 2, 3, 2, 1, 2, 3], vel=0.16),
+}
+M = MOODS.get(mood, MOODS["calm"])
+progs = M["progs"]
 prog = progs[seed % len(progs)]
-bpm = 66; beat = 60 / bpm; bar = beat * 4
+bpm = M["bpm"]; beat = 60 / bpm; bar = beat * 4
 total = int((dur + 3) * SR)
 mix = np.zeros(total)
 
@@ -41,13 +64,16 @@ while t0 < dur:
     root, chord = prog[k % len(prog)]
     add(piano(midi(root), bar + 1.5, 0.30), t0)
     add(piano(midi(root + 12), bar + 1.5, 0.12), t0)
-    pattern = [0, 1, 2, 3, 2, 1, 2, 3]
+    pattern = M["pattern"]; step = bar / len(pattern)
     for s, idx in enumerate(pattern):
-        note = chord[idx]
-        vel = 0.17 + rng.uniform(-0.03, 0.03)
-        add(piano(midi(note), 2.6, vel), t0 + s * beat / 2 + rng.normal(0, 0.008))
+        note = chord[idx] + M["lift"] * (s % 4 == 3)
+        vel = M["vel"] + rng.uniform(-0.03, 0.03)
+        add(piano(midi(note), 2.6, vel), t0 + s * step + rng.normal(0, 0.008))
     if k % 2 == 1:  # occasional high melody tone
         add(piano(midi(chord[-1] + 12), 3.0, 0.10), t0 + beat * 2.5)
+    if M["sparkle"]:  # soft music-box notes an octave up
+        for s in (1, 3):
+            add(piano(midi(chord[s % len(chord)] + 24), 1.6, 0.05), t0 + beat * (s + 0.5))
     t0 += bar; k += 1
 
 # simple reverb: decaying noise impulse via FFT convolution
