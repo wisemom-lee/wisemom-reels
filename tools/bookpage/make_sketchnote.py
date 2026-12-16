@@ -97,41 +97,41 @@ ICONS = {"compass": ic_compass, "people": ic_people, "split": ic_split, "heart":
 
 # ---------------- sketchnote layout ----------------
 HL = [(0xFF, 0xE0, 0x8A), (0xBF, 0xE3, 0xB4), (0xFF, 0xC4, 0xB0), (0xB9, 0xD7, 0xF0), (0xE2, 0xC6, 0xEC), (0xFF, 0xD6, 0x9E)]
-ROWS = [470, 662, 854, 1046, 1238, 1430]
+ROWS = [440, 654, 868, 1082, 1296, 1510]
 nodes = [(200 if i % 2 == 0 else 880, y) for i, y in enumerate(ROWS)]
 
 # title doodles: open book + sparkles
-ic_book(150, 150, PAL[2])
-for sx, sy, s in ((960, 110, 16), (1000, 170, 10), (90, 300, 10)):
+ic_book(130, 95, PAL[2])
+for sx, sy, s in ((960, 120, 16), (1000, 175, 10), (70, 290, 10)):
     for a in range(4):
         ang = a * math.pi / 2; line(sx, sy, sx + s * math.cos(ang), sy + s * math.sin(ang), 2.6)
 
 # winding dashed path through the nodes
 ctx.set_dash([14, 12]); ctx.set_line_width(3.2); ctx.set_source_rgb(*INK)
 for (x0, y0), (x1, y1) in zip(nodes, nodes[1:]):
-    ctx.move_to(x0, y0 + 76); ctx.curve_to(x0, y0 + 150, x1, y1 - 150, x1, y1 - 76)
+    ctx.move_to(x0, y0 + 66); ctx.curve_to(x0, y0 + 160, x1, y1 - 160, x1, y1 - 66)
 x6, y6 = nodes[-1]
-ctx.move_to(x6, y6 + 76); ctx.curve_to(x6, y6 + 130, 540, 1490, 540, 1545)
+ctx.move_to(x6, y6 + 66); ctx.curve_to(x6, y6 + 100, 540, 1560, 540, 1598)
 ctx.stroke(); ctx.set_dash([])
-arrow(540, 1520, 540, 1565, 3)
+arrow(540, 1580, 540, 1612, 3)
 
 # node bubbles + doodles
 for i, ((x, y), pt) in enumerate(zip(nodes, C["points"])):
-    rough_circle(x, y, 74, (1, 1, 1), 3.4)
+    rough_circle(x, y, 64, (1, 1, 1), 3.4)
     ICONS.get(pt.get("icon"), ic_bulb)(x, y + 4, PAL[i % len(PAL)])
-    nx = x + 52 if i % 2 == 0 else x - 52
-    rough_circle(nx, y - 58, 22, PAL[(i + 1) % len(PAL)], 2.6)
+    nx = x + 46 if i % 2 == 0 else x - 46
+    rough_circle(nx, y - 50, 22, PAL[(i + 1) % len(PAL)], 2.6)
 
 # sticky note (memo) + speech bubble (quote)
-SN = (60, 1590, 500, 236)
+SN = (34, 1636, 530, 252)
 ctx.save(); ctx.translate(SN[0] + SN[2] / 2, SN[1] + SN[3] / 2); ctx.rotate(-0.035)
 ctx.rectangle(-SN[2] / 2 + 8, -SN[3] / 2 + 10, SN[2], SN[3]); ctx.set_source_rgba(0, 0, 0, 0.10); ctx.fill()
 ctx.rectangle(-SN[2] / 2, -SN[3] / 2, SN[2], SN[3]); ctx.set_source_rgb(1.0, 0.93, 0.62); ctx.fill()
 ctx.rectangle(-60, -SN[3] / 2 - 16, 120, 34); ctx.set_source_rgba(0.85, 0.80, 0.70, 0.75); ctx.fill()  # tape
 ctx.restore()
-QB = (590, 1578, 430, 214)
+QB = (590, 1630, 456, 222)
 rough_rect(QB[0], QB[1], QB[2], QB[3], (0xF8/255, 0xD5/255, 0xC6/255), 3.4, 60)
-wobbly_path([(QB[0] + 120, QB[1] + QB[3] - 4), (QB[0] + 80, QB[1] + QB[3] + 34), (QB[0] + 175, QB[1] + QB[3] - 4)], False, 1)
+wobbly_path([(QB[0] + 120, QB[1] + QB[3] - 4), (QB[0] + 90, QB[1] + QB[3] + 22), (QB[0] + 175, QB[1] + QB[3] - 4)], False, 1)
 ctx.set_source_rgb(0xF8/255, 0xD5/255, 0xC6/255); ctx.fill_preserve(); ctx.set_source_rgb(*INK); ctx.set_line_width(3.2); ctx.stroke()
 
 img = np.frombuffer(surf.get_data(), np.uint8).reshape(H, W, 4)[..., :3][..., ::-1].copy()
@@ -179,47 +179,47 @@ def wrap2(text, size, maxw, bold=False):
         if best is None or m < best[0]: best = (m, [a, b])
     return best[1]
 
-htext((215, 120), "책 한 권을 스케치노트로", 46, True, sub)
+htext((190, 92), "책 한 권을 스케치노트로", 46, True, sub)
 ts = fit_size(C["title"], C.get("title_size", 108), 900, True)
 tw = tlen(C["title"], ts, True)
-highlight(W/2 - tw/2, 250, tw, ts * 0.55, HL[0])
-htext((W/2, 232), C["title"], ts, True, ink, "mm")
-htext((W/2, 330), C["author"], 44, False, sub, "mm")
+highlight(W/2 - tw/2, 210, tw, ts * 0.55, HL[0])
+htext((W/2, 192), C["title"], ts, True, ink, "mm")
+htext((W/2, 290), C["author"], 46, True, sub, "mm")
 
 for i, ((x, y), pt) in enumerate(zip(nodes, C["points"])):
-    nx = x + 52 if i % 2 == 0 else x - 52
-    htext((nx, y - 58), str(i + 1), 34, True, ink, "mm")
-    tx = 310 if i % 2 == 0 else 120
-    maxw = 650
-    s = fit_size(pt["title"], 54, maxw, True); w = tlen(pt["title"], s, True)
-    highlight(tx, y - 40, w, s * 0.62, HL[i % len(HL)])
-    htext((tx, y - 44), pt["title"], s, True, ink, "lm")
+    nx = x + 46 if i % 2 == 0 else x - 46
+    htext((nx, y - 50), str(i + 1), 34, True, ink, "mm")
+    tx = 285 if i % 2 == 0 else 60
+    maxw = 730
+    s = fit_size(pt["title"], 64, maxw, True); w = tlen(pt["title"], s, True)
+    highlight(tx, y - 46, w, s * 0.62, HL[i % len(HL)])
+    htext((tx, y - 50), pt["title"], s, True, ink, "lm")
     for j, b in enumerate(pt["body"]):
-        htext((tx + 6, y + 12 + j * 46), b, fit_size(b, 42, maxw), False, ink, "lm")
+        htext((tx + 6, y + 18 + j * 54), b, fit_size(b, 52, maxw, True), True, ink, "lm")
 
 # sticky note text (drawn on its own layer, rotated with the note)
 note = Image.new("RGBA", (SN[2], SN[3]), (0, 0, 0, 0)); nd = ImageDraw.Draw(note)
 _d = d; d = nd
-htext((30, 46), "간호사의 메모", 44, True, ink, "lm")
+htext((30, 44), "간호사의 메모", 48, True, ink, "lm")
 for j, m in enumerate(C["memo"]):
     lines = wrap2(m, 36, SN[2] - 60)
     pass
 mlines = []
-for m in C["memo"]: mlines += wrap2(m, 34, SN[2] - 56)
-ms = 34 if len(mlines) <= 4 else 30
-for j, m in enumerate(mlines[:5]):
-    htext((30, 96 + j * (ms + 6)), m, fit_size(m, ms, SN[2] - 50), False, ink, "lm")
+for m in C["memo"]: mlines += wrap2(m, 40, SN[2] - 56, True)
+ms = 38 if len(mlines) <= 3 else 35
+for j, m in enumerate(mlines[:4]):
+    htext((30, 98 + j * (ms + 8)), m, fit_size(m, ms, SN[2] - 50, True), True, ink, "lm")
 d = _d
 note = note.rotate(2.0, resample=Image.BICUBIC, expand=True)
 pil.alpha_composite if False else None
 pil.paste(note, (int(SN[0] + SN[2]/2 - note.width/2), int(SN[1] + SN[3]/2 - note.height/2)), note)
 d = ImageDraw.Draw(pil, "RGBA")
 
-htext((QB[0] + QB[2]/2, QB[1] + 44), "오늘의 한 문장", 38, True, sub, "mm")
-ql = wrap2(C["quote"], 50, QB[2] - 60, True)
-qs = min(fit_size(l, 50, QB[2] - 50, True) for l in ql)
+htext((QB[0] + QB[2]/2, QB[1] + 42), "오늘의 한 문장", 40, True, sub, "mm")
+ql = wrap2(C["quote"], 58, QB[2] - 60, True)
+qs = min(fit_size(l, 58, QB[2] - 50, True) for l in ql)
 for j, l in enumerate(ql):
     htext((QB[0] + QB[2]/2, QB[1] + 112 + j * (qs + 12) - (len(ql) - 1) * (qs + 12) / 2 + 12), l, qs, True, ink, "mm")
-d.text((W/2, H - 30), "간호사의 독서 · @nurse_bookpage", font=SANS(30), fill=sub, anchor="mm")
+d.text((W - 36, 40), "간호사의 독서 · @nurse_bookpage", font=SANS(26), fill=sub, anchor="rm")
 pil.save(OUT)
 print("saved", OUT)

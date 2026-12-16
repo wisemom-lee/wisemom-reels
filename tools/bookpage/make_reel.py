@@ -18,8 +18,8 @@ memo_y = Y0 + 3*(ch+gy) + 6
 regs += [(50, memo_y-12, W-50, memo_y+182), (90, memo_y+188, W-90, memo_y+362), (0, H-100, W, H)]
 starts = [0.0, 1.0, 2.6, 4.2, 5.8, 7.4, 9.0, 9.6, 10.8, 12.6, 13.6]
 if layout == "sketch":
-    ROWS = [470, 662, 854, 1046, 1238, 1430]
-    regs = [(0, 0, W, 372)] + [(0, y - 98, W, y + 94) for y in ROWS] + [(0, 1524, 545, H - 60), (545, 1524, W, H - 60), (0, H - 60, W, H)]
+    ROWS = [440, 654, 868, 1082, 1296, 1510]
+    regs = [(0, 0, W, 333)] + [(0, y - 107, W, y + 107) for y in ROWS] + [(0, 1617, 560, H - 34), (560, 1617, W, H - 34), (0, H - 34, W, H)]
     starts = [0.0, 1.0, 2.7, 4.4, 6.1, 7.8, 9.5, 11.2, 12.6, 13.6]
 dur = 20.0; n = int(dur*FPS); vid = out + ".v.mp4"
 p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}",
