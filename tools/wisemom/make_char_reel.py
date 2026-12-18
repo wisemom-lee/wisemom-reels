@@ -107,6 +107,113 @@ def sprout(scale=1.0):
     return np.array(im.resize((w, h), Image.LANCZOS))
 
 
+class Puppet:
+    """Animates a single character image: blink, talk, head tilt, breathing, sprout sway.
+    Rig points are in the original image's pixel coordinates (see RIG); they are scaled to cw."""
+    RIG = {  # for assets/wisemom/mom_char.png (1145 px wide)
+        "src_w": 1145,
+        "eyes": [  # (cx, cy, half_w, half_h)
+            (519, 271, 30, 12),
+            (638, 251, 30, 12),
+        ],
+        "mouth": (601, 361, 30, 4.5),
+        "neck": (592, 490),
+        "head_top": 440, "head_bottom": 540,   # rotation weight fades from 1 to 0 between these y
+        "sprout": (659, 790, 70),               # stem base x, y, radius of leaves area
+    }
+
+    def __init__(self, rgba, rig=None):
+        self.rig = rig or self.RIG
+        s = rgba.shape[1] / self.rig["src_w"]
+        self.s = s
+        self.base = rgba
+        h, w = rgba.shape[:2]
+        self.h, self.w = h, w
+        img = rgba[..., :3].copy()
+        # ---- closed-eye layer ----
+        closed = rgba.copy()
+        emask = np.zeros((h, w), np.uint8)
+        for (cx, cy, hw, hh) in self.rig["eyes"]:
+            cx, cy, hw, hh = cx * s, cy * s, hw * s, hh * s
+            sx, sy = int(cx), int(cy + hh * 2.6)
+            skin = np.median(img[sy - 3:sy + 4, sx - 8:sx + 9].reshape(-1, 3), axis=0)
+            m = np.zeros((h, w), np.uint8)
+            cv2.ellipse(m, (int(cx), int(cy)), (int(hw * 1.15), int(hh * 1.45)), 0, 0, 360, 255, -1, cv2.LINE_AA)
+            closed[..., :3][m > 0] = skin.astype(np.uint8)
+            emask = np.maximum(emask, m)
+            # closed lid line: gentle downward arc
+            pts = []
+            for i in range(21):
+                u = -1 + i / 10
+                pts.append((int((cx + u * hw * 1.05) * 4), int((cy + hh * 0.35 + (1 - u * u) * hh * 0.55) * 4)))
+            cv2.polylines(closed, [np.array(pts, np.int32)], False, (70, 52, 44, 255), max(2, int(2.6 * s * 2)), cv2.LINE_AA, shift=2)
+        emask = cv2.GaussianBlur(emask, (0, 0), 1.6 * s * 2)
+        self.closed = closed
+        self.emask = emask.astype(np.float32)[..., None] / 255.0
+        # ---- open-mouth layer ----
+        mx, my, mw, mh = [v * s for v in self.rig["mouth"]]
+        mo = rgba.copy()
+        mm = np.zeros((h, w), np.uint8)
+        cv2.ellipse(mm, (int(mx + 2 * s), int(my - 0.5 * s)), (int(mw * 0.72), int(mh * 0.75)), 0, 0, 360, 255, -1, cv2.LINE_AA)
+        mo[..., :3][mm > 0] = (128, 58, 54)
+        cv2.ellipse(mo, (int(mx * 4), int((my + mh * 0.55) * 4)), (int(mw * 0.3 * 4), int(mh * 0.3 * 4)), 0, 180, 360, (190, 110, 104, 255), -1, cv2.LINE_AA, shift=2)
+        self.mopen = mo
+        self.mmask = 0.9 * (cv2.GaussianBlur(mm, (0, 0), 1.0).astype(np.float32) / 255.0)[..., None]
+        self.mcenter = (mx, my)
+        # ---- warp grids ----
+        yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+        self.xx, self.yy = xx, yy
+        t0, t1 = self.rig["head_top"] * s, self.rig["head_bottom"] * s
+        self.wh = np.clip((t1 - yy) / (t1 - t0), 0, 1) ** 1.5
+        self.wh = self.wh * self.wh * (3 - 2 * self.wh)
+        sx, sy, sr = [v * s for v in self.rig["sprout"]]
+        d = np.sqrt((xx - sx) ** 2 + ((yy - (sy - sr * 0.9)) * 1.2) ** 2)
+        self.ws = np.clip(1 - d / sr, 0, 1) * (yy < sy)
+        self.ws = self.ws * self.ws * (3 - 2 * self.ws)
+        self.sprout_pivot = (sx, sy)
+        self.neck = (self.rig["neck"][0] * s, self.rig["neck"][1] * s)
+        jy = my - 0.5 * s
+        wjx = np.exp(-((xx - mx) / (mw * 1.5)) ** 2)
+        wjy = np.clip((yy - jy) / (3 * s), 0, 1) * np.clip(1 - (yy - jy) / (75 * s), 0, 1)
+        self.wj = (wjx * wjy).astype(np.float32)
+
+    def frame(self, t, talk=0.0, nod=0.0):
+        img = self.base
+        # blink every ~3.6s (double blink sometimes)
+        bp = (t + 0.7) % 3.6
+        blink = max(0.0, 1 - abs(bp - 0.09) / 0.09) if bp < 0.18 else 0.0
+        if int((t + 0.7) / 3.6) % 3 == 1 and 0.3 < bp < 0.48:
+            blink = max(blink, 1 - abs(bp - 0.39) / 0.09)
+        out = img
+        if blink > 0.01:
+            a = self.emask * blink
+            out = (img.astype(np.float32) * (1 - a) + self.closed.astype(np.float32) * a).astype(np.uint8)
+        if talk > 0.01:
+            a = self.mmask * talk
+            out = (out.astype(np.float32) * (1 - a) + self.mopen.astype(np.float32) * a).astype(np.uint8)
+        # head tilt + nod, breathing, sprout sway via inverse mapping
+        ang = math.radians(2.6 * math.sin(t * 2 * math.pi / 4.2) + nod * 3.0)
+        nodd = nod * 6 * self.s
+        px, py = self.neck
+        ca, sa = math.cos(-ang * 1.0), math.sin(-ang * 1.0)
+        dx = self.xx - px
+        dy = self.yy - py
+        hx = px + ca * dx - sa * dy - self.xx
+        hy = py + sa * dx + ca * dy - self.yy - nodd
+        breath = 0.007 * math.sin(t * 2 * math.pi / 3.4)
+        by = -(self.yy - self.h) * breath
+        sa2 = math.radians(7 * math.sin(t * 2 * math.pi / 2.6))
+        qx, qy = self.sprout_pivot
+        c2, s2 = math.cos(-sa2), math.sin(-sa2)
+        ex = self.xx - qx
+        ey = self.yy - qy
+        spx = qx + c2 * ex - s2 * ey - self.xx
+        spy = qy + s2 * ex + c2 * ey - self.yy
+        mapx = self.xx + hx * self.wh + spx * self.ws
+        mapy = self.yy + hy * self.wh + by * (1 - self.wh) + spy * self.ws - talk * 3.2 * self.s * self.wj
+        return cv2.remap(out, mapx, mapy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0))
+
+
 def make_background():
     y = np.linspace(0, 1, H)[:, None]
     top = np.array([253, 246, 232], float)
@@ -144,6 +251,7 @@ def main():
     cw = 800
     ch = ch.resize((cw, int(ch.height * cw / ch.width)), Image.LANCZOS)
     ch = np.array(ch)
+    puppet = Puppet(ch)
     ch_x = W // 2 - cw // 2 + 40
     ch_rest_y = H - ch.shape[0] + 70   # crop bottom a little
 
@@ -192,10 +300,20 @@ def main():
             y = int((dy - tt * spd) % H)
             x = int(dx + 14 * math.sin(tt * 0.6 + ph))
             blend(fr, dot(r), x, y, 0.55 * (0.6 + 0.4 * math.sin(tt * 1.3 + ph)))
-        # character: slides up at start, then gentle float + breathe
+        # character: slides up at start, gentle float, hop at each scene start, talks during hook
+        talk, nod, hop = 0.0, 0.0, 0.0
+        for kind, s0, s1, _ in scenes:
+            if s0 <= tt < s1:
+                lt = tt - s0
+                if kind == "hook" and 0.6 < lt < 3.4:
+                    talk = 0.8 * abs(math.sin(lt * 10.5)) * (0.65 + 0.35 * math.sin(lt * 3.1))
+                if kind != "hook" and lt < 0.5:
+                    hop = math.sin(lt / 0.5 * math.pi)
+                if kind == "final" and 2.2 < lt < 3.4:
+                    nod = math.sin((lt - 2.2) / 1.2 * math.pi * 2) * 0.8
         intro = ease(tt / 0.9)
-        cy = int(ch_rest_y + (1 - intro) * 420 + 10 * math.sin(tt * 2 * math.pi / 3.2))
-        blend(fr, ch, ch_x, cy, min(1.0, tt / 0.5))
+        cy = int(ch_rest_y + (1 - intro) * 420 + 10 * math.sin(tt * 2 * math.pi / 3.2) - hop * 26)
+        blend(fr, puppet.frame(tt, talk, nod), ch_x, cy, min(1.0, tt / 0.5))
 
         for kind, s0, s1, tiles in scenes:
             if not (s0 <= tt < s1):
