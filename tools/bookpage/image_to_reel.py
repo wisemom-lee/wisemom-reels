@@ -2,7 +2,8 @@
 the whole page, then the title, then each panel in turn, then the whole page again.
 Usage: python3 image_to_reel.py page.png out.mp4 bgm.wav panels.json
 panels.json: {"title_box":[x0,y0,x1,y1], "panels":[[x0,y0,x1,y1],...], "top":"text", "bottom":"text"}
-(boxes in source-image pixels)"""
+(boxes in source-image pixels)
+Optional "outro": {title, author, memo, quote} adds a 6s 간호사의 메모 + 오늘의 한 문장 end card (see make_memo_card.py)."""
 import sys, os, json, subprocess, numpy as np, cv2
 from PIL import Image, ImageDraw, ImageFont
 src_p, out, bgm, cfg_p = sys.argv[1:5]
@@ -35,8 +36,13 @@ keys = [(0.0, full), (2.4, full)]; t = 2.4
 seq = ([cfg["title_box"]] if cfg.get("title_box") else []) + cfg["panels"]
 for b in seq:
     v = box2view(b); keys += [(t + 0.8, v), (t + 2.7, v)]; t += 2.7
-keys += [(t + 0.9, full), (t + 3.2, full)]
+keys += [(t + 0.9, full), (t + (2.0 if cfg.get("outro") else 3.2), full)]
 dur = keys[-1][0]
+FADE, HOLD = 0.7, 6.0; card = None; main_dur = dur
+if cfg.get("outro"):
+    sys.path.insert(0, HERE)
+    from make_memo_card import make_card
+    card = cv2.cvtColor(np.asarray(make_card(cfg["outro"], bgc)), cv2.COLOR_RGB2BGR); dur += HOLD
 ease = lambda u: u * u * (3 - 2 * u)
 def cam(tt):
     for (t0, a), (t1, b) in zip(keys, keys[1:]):
@@ -50,12 +56,16 @@ FPS = 30; vid = out + ".v.mp4"
 p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS),
      "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", vid], stdin=subprocess.PIPE)
 for i in range(int(dur * FPS)):
+    a = 0 if card is None else min(max((i / FPS - main_dur) / FADE, 0), 1)
+    if a >= 1: p.stdin.write(card.tobytes()); continue
     cx, cy, z = cam(i / FPS)
     hw, hh = CW / 2 / z, CH / 2 / z
     cx = min(max(cx, hw), CW - hw); cy = min(max(cy, hh), CH - hh)
     k = z / S
     M = np.float32([[k, 0, W / 2 - k * cx], [0, k, H / 2 - k * cy]])
-    p.stdin.write(cv2.warpAffine(big, M, (W, H), flags=cv2.INTER_AREA if k < 1 else cv2.INTER_CUBIC, borderValue=bgc[::-1]).tobytes())
+    fr = cv2.warpAffine(big, M, (W, H), flags=cv2.INTER_AREA if k < 1 else cv2.INTER_CUBIC, borderValue=bgc[::-1])
+    if a > 0: fr = cv2.addWeighted(card, a, fr, 1 - a, 0)
+    p.stdin.write(fr.tobytes())
 p.stdin.close(); p.wait()
 subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", vid, "-i", bgm, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac",
                 "-b:a", "192k", "-shortest", "-movflags", "+faststart", out], check=True)
